@@ -351,7 +351,7 @@ The minimalist color system emphasizes neural and dimensional aesthetics:
 - **Dimensional Waves**: Multi-layered reality perception
 
 #### Particle Systems
-- **Anticipation Particles**: Burst from center on correct predictions
+- **Anticipation Particles**: Burst from the center on correct predictions
 - **Field Particles**: Orbit the predictive field
 - **Event Particles**: Spiral patterns for wave events
 
@@ -385,7 +385,7 @@ The minimalist color system emphasizes neural and dimensional aesthetics:
 - Optimal anticipation window usage
 
 **Response:**
-- Reduce visual hints to minimal
+- Reduce visual hints to minimum
 - Add all audio harmony layers
 - Increase particle density and field glow
 - Accelerate event timing to match player rhythm
@@ -398,7 +398,7 @@ The minimalist color system emphasizes neural and dimensional aesthetics:
 - Longer gaps between inputs (disengagement)
 
 **Response:**
-- Offer gentle reset suggestion
+- Offer a gentle reset suggestion
 - Temporarily reduce difficulty
 - Provide encouraging visual feedback (softer colors)
 - Introduce longer pauses between events
@@ -406,7 +406,7 @@ The minimalist color system emphasizes neural and dimensional aesthetics:
 ### 4. Confidence Building
 
 **Detection:**
-- Improving accuracy trend
+- Improving the accuracy trend
 - Decreasing timing variance
 - Earlier anticipations (growing confidence)
 
@@ -414,40 +414,8 @@ The minimalist color system emphasizes neural and dimensional aesthetics:
 - Gradually remove visual cues
 - Introduce more complex event patterns
 - Increase audio richness
-- Expand predictive field more rapidly
+- Expand the predictive field more rapidly
 
----
-
-## Implementation Roadmap
-
-### Phase 1: Foundation (Current)
-- ✅ Core temporal engine
-- ✅ Basic anticipation mechanics
-- ✅ Visual hint system
-- ✅ Dynamic audio feedback
-- ✅ 4D background visualizations
-- ✅ Predictive field visualization
-
-### Phase 2: Adaptive Learning
-- [ ] Temporal signature learning system
-- [ ] Player profile persistence
-- [ ] Emotional state analyzer
-- [ ] Dynamic difficulty adjustment
-- [ ] Personalized event timing
-
-### Phase 3: Deep Resonance
-- [ ] Multi-layer audio synthesis
-- [ ] Advanced particle systems
-- [ ] Biofeedback integration (optional hardware)
-- [ ] Meditation mode (pure anticipation training)
-- [ ] Performance analytics dashboard
-
-### Phase 4: Collective Consciousness
-- [ ] Anonymous aggregate learning
-- [ ] Global temporal patterns
-- [ ] Shared resonance experiences
-- [ ] Leaderboards (by temporal signature similarity)
-- [ ] Community challenges
 
 ---
 
@@ -462,22 +430,6 @@ The minimalist color system emphasizes neural and dimensional aesthetics:
 - **Deployment**: Vercel
 
 ---
-
-## Getting Started
-
-### Installation
-
-\`\`\`bash
-# Clone the repository
-git clone https://github.com/yourusername/predictive.git
-
-# Install dependencies
-cd predictive
-npm install
-
-# Run development server
-npm run dev
-\`\`\`
 
 ### Playing PREDICTIVE
 
@@ -530,16 +482,8 @@ MIT License - See LICENSE file for details
 ## Contact
 
 For research inquiries, collaboration, or feedback:
-- **Email**: predictive@example.com
-- **Discord**: [Join our community](#)
-- **Twitter**: [@PredictiveGame](#)
-
----
-
-*"The future is not something we enter. The future is something we create."*  
-— Leonard I. Sweet
-
+- **Email**: ciao_chris@proton.me
 ---
 
 **PREDICTIVE** — An Adaptive Resonance Simulator  
-Version 1.0.0 | Built with anticipation
+Built with anticipation
