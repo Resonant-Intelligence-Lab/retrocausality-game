@@ -1,0 +1,205 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  /* Enhanced color palette with more vibrant accents and better contrast */
+  --background: oklch(0.06 0.01 240);
+  --foreground: oklch(0.98 0.02 195);
+  --card: oklch(0.1 0.02 240);
+  --card-foreground: oklch(0.98 0.02 195);
+  --popover: oklch(0.1 0.02 240);
+  --popover-foreground: oklch(0.98 0.02 195);
+  --primary: oklch(0.75 0.25 195);
+  --primary-foreground: oklch(0.06 0.01 240);
+  --secondary: oklch(0.15 0.03 240);
+  --secondary-foreground: oklch(0.98 0.02 195);
+  --muted: oklch(0.15 0.03 240);
+  --muted-foreground: oklch(0.6 0.08 195);
+  --accent: oklch(0.7 0.28 285);
+  --accent-foreground: oklch(0.06 0.01 240);
+  --border: oklch(0.22 0.1 195);
+  --input: oklch(0.22 0.1 195);
+  --ring: oklch(0.75 0.25 195);
+  --chart-1: oklch(0.75 0.25 195);
+  --chart-2: oklch(0.7 0.28 285);
+  --chart-3: oklch(0.65 0.2 220);
+  --chart-4: oklch(0.78 0.18 160);
+  --chart-5: oklch(0.72 0.24 240);
+  --radius: 0.75rem;
+  --sidebar: oklch(0.1 0.02 240);
+  --sidebar-foreground: oklch(0.98 0.02 195);
+  --sidebar-primary: oklch(0.75 0.25 195);
+  --sidebar-primary-foreground: oklch(0.06 0.01 240);
+  --sidebar-accent: oklch(0.15 0.03 240);
+  --sidebar-accent-foreground: oklch(0.98 0.02 195);
+  --sidebar-border: oklch(0.22 0.1 195);
+  --sidebar-ring: oklch(0.75 0.25 195);
+}
+
+.dark {
+  --background: oklch(0.06 0.01 240);
+  --foreground: oklch(0.98 0.02 195);
+  --card: oklch(0.1 0.02 240);
+  --card-foreground: oklch(0.98 0.02 195);
+  --popover: oklch(0.1 0.02 240);
+  --popover-foreground: oklch(0.98 0.02 195);
+  --primary: oklch(0.75 0.25 195);
+  --primary-foreground: oklch(0.06 0.01 240);
+  --secondary: oklch(0.15 0.03 240);
+  --secondary-foreground: oklch(0.98 0.02 195);
+  --muted: oklch(0.15 0.03 240);
+  --muted-foreground: oklch(0.6 0.08 195);
+  --accent: oklch(0.7 0.28 285);
+  --accent-foreground: oklch(0.06 0.01 240);
+  --border: oklch(0.22 0.1 195);
+  --input: oklch(0.22 0.1 195);
+  --ring: oklch(0.75 0.25 195);
+  --chart-1: oklch(0.75 0.25 195);
+  --chart-2: oklch(0.7 0.28 285);
+  --chart-3: oklch(0.65 0.2 220);
+  --chart-4: oklch(0.78 0.18 160);
+  --chart-5: oklch(0.72 0.24 240);
+  --sidebar: oklch(0.1 0.02 240);
+  --sidebar-foreground: oklch(0.98 0.02 195);
+  --sidebar-primary: oklch(0.75 0.25 195);
+  --sidebar-primary-foreground: oklch(0.06 0.01 240);
+  --sidebar-accent: oklch(0.15 0.03 240);
+  --sidebar-accent-foreground: oklch(0.98 0.02 195);
+  --sidebar-border: oklch(0.22 0.1 195);
+  --sidebar-ring: oklch(0.75 0.25 195);
+}
+
+@theme inline {
+  --font-sans: "Geist", "Geist Fallback";
+  --font-mono: "Geist Mono", "Geist Mono Fallback";
+  /* Adding display font for headings */
+  --font-display: "Orbitron", "Geist", "Geist Fallback";
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  /* Adding custom glow animation for enhanced visual effects */
+  @keyframes glow-pulse {
+    0%,
+    100% {
+      filter: drop-shadow(0 0 8px currentColor) drop-shadow(0 0 16px currentColor);
+    }
+    50% {
+      filter: drop-shadow(0 0 12px currentColor) drop-shadow(0 0 24px currentColor);
+    }
+  }
+
+  .glow-text {
+    animation: glow-pulse 3s ease-in-out infinite;
+  }
+
+  /* Smooth transitions for all interactive elements */
+  button,
+  a {
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  /* Adding floating animations for quantum formula */
+  @keyframes float-slow {
+    0%,
+    100% {
+      transform: translate(0, 0) rotate(0deg);
+    }
+    25% {
+      transform: translate(10px, -15px) rotate(2deg);
+    }
+    50% {
+      transform: translate(-5px, -25px) rotate(-1deg);
+    }
+    75% {
+      transform: translate(-15px, -10px) rotate(1deg);
+    }
+  }
+
+  @keyframes float-medium {
+    0%,
+    100% {
+      transform: translate(0, 0) rotate(0deg);
+    }
+    33% {
+      transform: translate(-12px, 18px) rotate(-2deg);
+    }
+    66% {
+      transform: translate(8px, -12px) rotate(1deg);
+    }
+  }
+
+  @keyframes float-fast {
+    0%,
+    100% {
+      transform: translate(0, 0) rotate(0deg);
+    }
+    20% {
+      transform: translate(15px, 10px) rotate(3deg);
+    }
+    40% {
+      transform: translate(-8px, 20px) rotate(-2deg);
+    }
+    60% {
+      transform: translate(12px, -15px) rotate(1deg);
+    }
+    80% {
+      transform: translate(-10px, 5px) rotate(-1deg);
+    }
+  }
+
+  .animate-float-slow {
+    animation: float-slow 20s ease-in-out infinite;
+  }
+
+  .animate-float-medium {
+    animation: float-medium 15s ease-in-out infinite;
+  }
+
+  .animate-float-fast {
+    animation: float-fast 12s ease-in-out infinite;
+  }
+}
