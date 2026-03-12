@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState, useCallback } from "react"
 import { Button } from "@/components/ui/button"
-import { Play, RotateCcw, Zap } from "lucide-react"
+import { Play, RotateCcw, Zap, Target, TrendingUp, Award, Flame, ArrowRight } from "lucide-react"
 
-type GameState = "intro" | "playing" | "paused"
+type GameState = "intro" | "playing" | "results"
 
 interface Event {
   time: number
@@ -36,7 +36,16 @@ interface Vector3D {
   z: number
 }
 
-// Project 4D point to 3D
+interface FeedbackEvent {
+  type: "correct" | "early"
+  timestamp: number
+}
+
+interface LevelUpEvent {
+  level: number
+  timestamp: number
+}
+
 function project4Dto3D(point: Vector4D, distance = 2): Vector3D {
   const w = 1 / (distance - point.w)
   return {
@@ -46,7 +55,6 @@ function project4Dto3D(point: Vector4D, distance = 2): Vector3D {
   }
 }
 
-// Project 3D point to 2D
 function project3Dto2D(point: Vector3D, distance = 3): { x: number; y: number } {
   const scale = distance / (distance + point.z)
   return {
@@ -55,7 +63,6 @@ function project3Dto2D(point: Vector3D, distance = 3): { x: number; y: number } 
   }
 }
 
-// Rotate in 4D space (XW plane)
 function rotateXW(point: Vector4D, angle: number): Vector4D {
   const cos = Math.cos(angle)
   const sin = Math.sin(angle)
@@ -67,7 +74,6 @@ function rotateXW(point: Vector4D, angle: number): Vector4D {
   }
 }
 
-// Rotate in 4D space (YW plane)
 function rotateYW(point: Vector4D, angle: number): Vector4D {
   const cos = Math.cos(angle)
   const sin = Math.sin(angle)
@@ -79,7 +85,6 @@ function rotateYW(point: Vector4D, angle: number): Vector4D {
   }
 }
 
-// Rotate in 4D space (ZW plane)
 function rotateZW(point: Vector4D, angle: number): Vector4D {
   const cos = Math.cos(angle)
   const sin = Math.sin(angle)
@@ -91,7 +96,6 @@ function rotateZW(point: Vector4D, angle: number): Vector4D {
   }
 }
 
-// Generate tesseract (hypercube) vertices
 function generateTesseract(): Vector4D[] {
   const vertices: Vector4D[] = []
   for (let i = 0; i < 16; i++) {
@@ -105,40 +109,15 @@ function generateTesseract(): Vector4D[] {
   return vertices
 }
 
-// Tesseract edges (connecting vertices)
 const tesseractEdges = [
-  [0, 1],
-  [1, 3],
-  [3, 2],
-  [2, 0], // Front face
-  [4, 5],
-  [5, 7],
-  [7, 6],
-  [6, 4], // Back face
-  [0, 4],
-  [1, 5],
-  [2, 6],
-  [3, 7], // Connecting edges
-  [8, 9],
-  [9, 11],
-  [11, 10],
-  [10, 8], // Inner front
-  [12, 13],
-  [13, 15],
-  [15, 14],
-  [14, 12], // Inner back
-  [8, 12],
-  [9, 13],
-  [10, 14],
-  [11, 15], // Inner connecting
-  [0, 8],
-  [1, 9],
-  [2, 10],
-  [3, 11], // Outer to inner front
-  [4, 12],
-  [5, 13],
-  [6, 14],
-  [7, 15], // Outer to inner back
+  [0, 1], [1, 3], [3, 2], [2, 0],
+  [4, 5], [5, 7], [7, 6], [6, 4],
+  [0, 4], [1, 5], [2, 6], [3, 7],
+  [8, 9], [9, 11], [11, 10], [10, 8],
+  [12, 13], [13, 15], [15, 14], [14, 12],
+  [8, 12], [9, 13], [10, 14], [11, 15],
+  [0, 8], [1, 9], [2, 10], [3, 11],
+  [4, 12], [5, 13], [6, 14], [7, 15],
 ]
 
 export default function PAAGame() {
@@ -149,6 +128,13 @@ export default function PAAGame() {
   const [anticipationAccuracy, setAnticipationAccuracy] = useState(0)
   const [predictiveField, setPredictiveField] = useState(0)
   const [level, setLevel] = useState(1)
+  const [streak, setStreak] = useState(0)
+  const [bestStreak, setBestStreak] = useState(0)
+  const [totalAnticipations, setTotalAnticipations] = useState(0)
+  const [showHint, setShowHint] = useState(true)
+  const [feedbackEvent, setFeedbackEvent] = useState<FeedbackEvent | null>(null)
+  const [levelUpEvent, setLevelUpEvent] = useState<LevelUpEvent | null>(null)
+  const [isTransitioning, setIsTransitioning] = useState(false)
 
   const gameStateRef = useRef<{
     events: Event[]
@@ -160,6 +146,9 @@ export default function PAAGame() {
     wavePhase: number
     rotation4D: { xw: number; yw: number; zw: number; xy: number; xz: number; yz: number }
     morphPhase: number
+    currentStreak: number
+    bestStreak: number
+    totalAnticipations: number
   }>({
     events: [],
     lastEventTime: 0,
@@ -170,17 +159,40 @@ export default function PAAGame() {
     wavePhase: 0,
     rotation4D: { xw: 0, yw: 0, zw: 0, xy: 0, xz: 0, yz: 0 },
     morphPhase: 0,
+    currentStreak: 0,
+    bestStreak: 0,
+    totalAnticipations: 0,
   })
 
-  // Initialize audio context
+  useEffect(() => {
+    if (gameState === "playing") {
+      setShowHint(true)
+      const timer = setTimeout(() => setShowHint(false), 6000)
+      return () => clearTimeout(timer)
+    }
+  }, [gameState])
+
+  useEffect(() => {
+    if (feedbackEvent) {
+      const timer = setTimeout(() => setFeedbackEvent(null), 600)
+      return () => clearTimeout(timer)
+    }
+  }, [feedbackEvent])
+
+  useEffect(() => {
+    if (levelUpEvent) {
+      const timer = setTimeout(() => setLevelUpEvent(null), 1800)
+      return () => clearTimeout(timer)
+    }
+  }, [levelUpEvent])
+
   const initAudio = useCallback(() => {
     if (!audioContextRef.current) {
-      audioContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)()
+      audioContextRef.current = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)()
     }
     return audioContextRef.current
   }, [])
 
-  // Play anticipatory sound
   const playSound = useCallback((frequency: number, duration: number, volume = 0.3) => {
     const ctx = audioContextRef.current
     if (!ctx) return
@@ -201,7 +213,6 @@ export default function PAAGame() {
     oscillator.stop(ctx.currentTime + duration)
   }, [])
 
-  // Generate next event
   const generateEvent = useCallback(
     (currentTime: number): Event => {
       const types: Event["type"][] = ["pulse", "flash", "wave"]
@@ -217,34 +228,38 @@ export default function PAAGame() {
     [level],
   )
 
-  // Handle player anticipation
   const handleAnticipation = useCallback(() => {
     if (gameState !== "playing") return
 
     const currentTime = Date.now() - gameStateRef.current.startTime
     const state = gameStateRef.current
 
-    // Find the next upcoming event
     const nextEvent = state.events.find((e) => !e.triggered && e.time > currentTime)
 
     if (nextEvent) {
       const timeDiff = nextEvent.time - currentTime
-      const anticipationWindow = 500 // ms before event
+      const anticipationWindow = 500
 
       if (timeDiff <= anticipationWindow && timeDiff > 0) {
-        // Good anticipation!
         const accuracy = 1 - timeDiff / anticipationWindow
         state.anticipations.push(accuracy)
+        state.currentStreak++
+        state.totalAnticipations++
 
-        // Update score and field
+        if (state.currentStreak > state.bestStreak) {
+          state.bestStreak = state.currentStreak
+          setBestStreak(state.bestStreak)
+        }
+
         const points = Math.floor(accuracy * 100)
         setScore((prev) => prev + points)
         setPredictiveField((prev) => Math.min(prev + accuracy * 10, 100))
+        setStreak(state.currentStreak)
+        setTotalAnticipations(state.totalAnticipations)
+        setFeedbackEvent({ type: "correct", timestamp: Date.now() })
 
-        // Play harmonious sound
         playSound(440 + accuracy * 220, 0.3, 0.2)
 
-        // Create particles
         const canvas = canvasRef.current
         if (canvas) {
           for (let i = 0; i < 10; i++) {
@@ -261,21 +276,25 @@ export default function PAAGame() {
           }
         }
 
-        // Calculate average accuracy
         const avgAccuracy = state.anticipations.reduce((a, b) => a + b, 0) / state.anticipations.length
         setAnticipationAccuracy(avgAccuracy * 100)
 
-        // Level up
         if (state.anticipations.length % 10 === 0) {
-          setLevel((prev) => prev + 1)
+          const newLevel = level + 1
+          setLevel(newLevel)
+          setLevelUpEvent({ level: newLevel, timestamp: Date.now() })
+          playSound(660, 0.2, 0.15)
+          setTimeout(() => playSound(880, 0.3, 0.15), 100)
         }
       } else if (timeDiff > anticipationWindow) {
-        // Too early - create feedback echo
+        state.currentStreak = 0
+        setStreak(0)
+        setFeedbackEvent({ type: "early", timestamp: Date.now() })
         playSound(200, 0.2, 0.1)
         setPredictiveField((prev) => Math.max(prev - 5, 0))
       }
     }
-  }, [gameState, playSound])
+  }, [gameState, playSound, level])
 
   // Game loop
   useEffect(() => {
@@ -287,7 +306,6 @@ export default function PAAGame() {
     const ctx = canvas.getContext("2d")
     if (!ctx) return
 
-    // Set canvas size
     const resizeCanvas = () => {
       canvas.width = window.innerWidth
       canvas.height = window.innerHeight
@@ -317,17 +335,14 @@ export default function PAAGame() {
       state.rotation4D.yz += 0.005
       state.morphPhase += 0.01
 
-      // Draw rotating tesseract (hypercube)
       const tesseractVertices = generateTesseract()
       const projectedVertices: { x: number; y: number }[] = []
 
       tesseractVertices.forEach((vertex) => {
-        // Apply 4D rotations
         let rotated = rotateXW(vertex, state.rotation4D.xw)
         rotated = rotateYW(rotated, state.rotation4D.yw)
         rotated = rotateZW(rotated, state.rotation4D.zw)
 
-        // Scale the hypercube
         const scale = 0.4 + Math.sin(state.morphPhase) * 0.1
         rotated = {
           x: rotated.x * scale,
@@ -336,23 +351,19 @@ export default function PAAGame() {
           w: rotated.w * scale,
         }
 
-        // Project to 3D then 2D
         const point3D = project4Dto3D(rotated, 2)
         const point2D = project3Dto2D(point3D, 4)
 
-        // Center on screen
         projectedVertices.push({
           x: canvas.width / 2 + point2D.x * 120,
           y: canvas.height / 2 + point2D.y * 120,
         })
       })
 
-      // Draw tesseract edges with depth-based opacity
       tesseractEdges.forEach(([i, j]) => {
         const v1 = tesseractVertices[i]
         const v2 = tesseractVertices[j]
 
-        // Calculate depth (w coordinate) for opacity
         const depth = (v1.w + v2.w) / 2
         const opacity = 0.15 + (depth + 1) * 0.15
 
@@ -398,18 +409,10 @@ export default function PAAGame() {
         })
       })
 
-      // Draw simplex edges
       const simplexEdges = [
-        [0, 1],
-        [0, 2],
-        [0, 3],
-        [0, 4],
-        [1, 2],
-        [1, 3],
-        [1, 4],
-        [2, 3],
-        [2, 4],
-        [3, 4],
+        [0, 1], [0, 2], [0, 3], [0, 4],
+        [1, 2], [1, 3], [1, 4],
+        [2, 3], [2, 4], [3, 4],
       ]
       simplexEdges.forEach(([i, j]) => {
         ctx.strokeStyle = `rgba(150, 100, 255, 0.12)`
@@ -425,17 +428,16 @@ export default function PAAGame() {
 
       for (let layer = 0; layer < 5; layer++) {
         const layerPhase = state.morphPhase + layer * 0.4
-        const opacity = 0.06 + Math.sin(layerPhase) * 0.03
-        const hue = 180 + layer * 15 + Math.sin(state.morphPhase) * 20
+        const layerOpacity = 0.06 + Math.sin(layerPhase) * 0.03
+        const layerHue = 180 + layer * 15 + Math.sin(state.morphPhase) * 20
 
-        ctx.strokeStyle = `hsla(${hue}, 100%, 60%, ${opacity})`
+        ctx.strokeStyle = `hsla(${layerHue}, 100%, 60%, ${layerOpacity})`
         ctx.lineWidth = 1.5
         ctx.shadowBlur = 10
-        ctx.shadowColor = `hsla(${hue}, 100%, 60%, ${opacity * 2})`
+        ctx.shadowColor = `hsla(${layerHue}, 100%, 60%, ${layerOpacity * 2})`
 
         ctx.beginPath()
         for (let x = 0; x < canvas.width; x += 12) {
-          // Multi-dimensional wave equation
           const y =
             canvas.height / 2 +
             Math.sin(x * 0.006 + layerPhase) * (35 + layer * 12) +
@@ -449,23 +451,22 @@ export default function PAAGame() {
       }
       ctx.shadowBlur = 0
 
-      // Update wave phase
       state.wavePhase += 0.02
 
-      for (let i = 0; i < 7; i++) {
-        const opacity = 0.08 + Math.sin(state.wavePhase + i * 0.5) * 0.04
-        const hue = 195 + i * 10
-        ctx.strokeStyle = `hsla(${hue}, 100%, 60%, ${opacity})`
+      for (let wi = 0; wi < 7; wi++) {
+        const waveOpacity = 0.08 + Math.sin(state.wavePhase + wi * 0.5) * 0.04
+        const waveHue = 195 + wi * 10
+        ctx.strokeStyle = `hsla(${waveHue}, 100%, 60%, ${waveOpacity})`
         ctx.lineWidth = 1.5
         ctx.shadowBlur = 10
-        ctx.shadowColor = `hsla(${hue}, 100%, 60%, ${opacity * 2})`
+        ctx.shadowColor = `hsla(${waveHue}, 100%, 60%, ${waveOpacity * 2})`
 
         ctx.beginPath()
         for (let x = 0; x < canvas.width; x += 15) {
           const y =
             canvas.height / 2 +
-            Math.sin(x * 0.008 + state.wavePhase + i * 0.3) * (40 + i * 15) +
-            Math.cos(x * 0.012 + state.wavePhase * 0.7 + i * 0.5) * (20 + i * 8)
+            Math.sin(x * 0.008 + state.wavePhase + wi * 0.3) * (40 + wi * 15) +
+            Math.cos(x * 0.012 + state.wavePhase * 0.7 + wi * 0.5) * (20 + wi * 8)
           if (x === 0) ctx.moveTo(x, y)
           else ctx.lineTo(x, y)
         }
@@ -475,7 +476,6 @@ export default function PAAGame() {
 
       const fieldRadius = 60 + predictiveField * 2.5
 
-      // Outer glow
       const outerGlow = ctx.createRadialGradient(
         canvas.width / 2,
         canvas.height / 2,
@@ -493,7 +493,6 @@ export default function PAAGame() {
       ctx.arc(canvas.width / 2, canvas.height / 2, fieldRadius * 1.5, 0, Math.PI * 2)
       ctx.fill()
 
-      // Inner core
       const gradient = ctx.createRadialGradient(
         canvas.width / 2,
         canvas.height / 2,
@@ -532,7 +531,6 @@ export default function PAAGame() {
         p.life -= 0.015
 
         if (p.life > 0) {
-          // Particle glow
           ctx.shadowBlur = 15
           ctx.shadowColor = `hsla(${p.hue}, 100%, 60%, ${p.life * 0.8})`
           ctx.fillStyle = `hsla(${p.hue}, 100%, 70%, ${p.life})`
@@ -540,7 +538,6 @@ export default function PAAGame() {
           ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2)
           ctx.fill()
 
-          // Particle core
           ctx.fillStyle = `hsla(${p.hue}, 100%, 90%, ${p.life * 0.8})`
           ctx.beginPath()
           ctx.arc(p.x, p.y, p.size * p.life * 0.5, 0, Math.PI * 2)
@@ -552,7 +549,7 @@ export default function PAAGame() {
       })
 
       // Process events
-      state.events.forEach((event, index) => {
+      state.events.forEach((event) => {
         const timeUntilEvent = event.time - currentTime
 
         if (!event.triggered) {
@@ -560,16 +557,15 @@ export default function PAAGame() {
             const progress = 1 - timeUntilEvent / 1200
             const baseRadius = 35
 
-            // Multiple expanding rings
-            for (let i = 0; i < 3; i++) {
-              const ringProgress = (progress + i * 0.15) % 1
-              const opacity = (1 - ringProgress) * 0.6
+            for (let ri = 0; ri < 3; ri++) {
+              const ringProgress = (progress + ri * 0.15) % 1
+              const ringOpacity = (1 - ringProgress) * 0.6
               const hintRadius = baseRadius + ringProgress * 60
 
-              ctx.strokeStyle = `rgba(0, 255, 220, ${opacity})`
+              ctx.strokeStyle = `rgba(0, 255, 220, ${ringOpacity})`
               ctx.lineWidth = 3
               ctx.shadowBlur = 15
-              ctx.shadowColor = `rgba(0, 255, 220, ${opacity * 0.5})`
+              ctx.shadowColor = `rgba(0, 255, 220, ${ringOpacity * 0.5})`
               ctx.beginPath()
               ctx.arc(canvas.width / 2, canvas.height / 2, hintRadius, 0, Math.PI * 2)
               ctx.stroke()
@@ -585,31 +581,28 @@ export default function PAAGame() {
               ctx.translate(canvas.width / 2, canvas.height / 2)
               ctx.rotate(state.wavePhase * 2)
 
-              for (let i = 0; i < 6; i++) {
-                const angle = (Math.PI * 2 * i) / 6
-                const x = Math.cos(angle) * (baseRadius + 40)
-                const y = Math.sin(angle) * (baseRadius + 40)
+              for (let si = 0; si < 6; si++) {
+                const angle = (Math.PI * 2 * si) / 6
+                const sx = Math.cos(angle) * (baseRadius + 40)
+                const sy = Math.sin(angle) * (baseRadius + 40)
 
                 ctx.fillStyle = `rgba(150, 100, 255, ${shapeOpacity})`
-                ctx.fillRect(x - shapeSize / 2, y - shapeSize / 2, shapeSize, shapeSize)
+                ctx.fillRect(sx - shapeSize / 2, sy - shapeSize / 2, shapeSize, shapeSize)
               }
               ctx.restore()
             }
           }
 
-          // Trigger event
           if (timeUntilEvent <= 0) {
             event.triggered = true
             state.fieldPulse = 1
 
-            // Play event sound
             playSound(880, 0.15, 0.25)
 
             switch (event.type) {
               case "pulse":
-                // Radial burst with more particles
-                for (let i = 0; i < 30; i++) {
-                  const angle = (Math.PI * 2 * i) / 30
+                for (let pi = 0; pi < 30; pi++) {
+                  const angle = (Math.PI * 2 * pi) / 30
                   const speed = 3 + Math.random() * 2
                   state.particles.push({
                     x: canvas.width / 2,
@@ -623,8 +616,7 @@ export default function PAAGame() {
                   })
                 }
                 break
-              case "flash":
-                // Screen flash with gradient
+              case "flash": {
                 const flashGradient = ctx.createRadialGradient(
                   canvas.width / 2,
                   canvas.height / 2,
@@ -639,11 +631,11 @@ export default function PAAGame() {
                 ctx.fillStyle = flashGradient
                 ctx.fillRect(0, 0, canvas.width, canvas.height)
                 break
+              }
               case "wave":
-                // Spiral particles
-                for (let i = 0; i < 20; i++) {
-                  const angle = (Math.PI * 2 * i) / 20 + state.wavePhase
-                  const radius = 50 + i * 5
+                for (let wvi = 0; wvi < 20; wvi++) {
+                  const angle = (Math.PI * 2 * wvi) / 20 + state.wavePhase
+                  const radius = 50 + wvi * 5
                   state.particles.push({
                     x: canvas.width / 2 + Math.cos(angle) * radius,
                     y: canvas.height / 2 + Math.sin(angle) * radius,
@@ -652,22 +644,18 @@ export default function PAAGame() {
                     life: 1,
                     maxLife: 1,
                     size: 2.5,
-                    hue: 200 + i * 5,
+                    hue: 200 + wvi * 5,
                   })
                 }
                 break
             }
 
-            // Generate next event
             state.events.push(generateEvent(currentTime))
           }
         }
       })
 
-      // Decay field pulse
       state.fieldPulse *= 0.92
-
-      // Remove old events
       state.events = state.events.filter((e) => !e.triggered || e.time > currentTime - 1000)
 
       animationId = requestAnimationFrame(animate)
@@ -696,33 +684,106 @@ export default function PAAGame() {
 
   const startGame = () => {
     initAudio()
-    setGameState("playing")
-    setScore(0)
-    setAnticipationAccuracy(0)
-    setPredictiveField(0)
-    setLevel(1)
+    setIsTransitioning(true)
+    setTimeout(() => {
+      setGameState("playing")
+      setScore(0)
+      setAnticipationAccuracy(0)
+      setPredictiveField(0)
+      setLevel(1)
+      setStreak(0)
+      setBestStreak(0)
+      setTotalAnticipations(0)
+      gameStateRef.current.currentStreak = 0
+      gameStateRef.current.bestStreak = 0
+      gameStateRef.current.totalAnticipations = 0
+      setIsTransitioning(false)
+    }, 400)
   }
 
-  const resetGame = () => {
-    setGameState("intro")
-    setScore(0)
-    setAnticipationAccuracy(0)
-    setPredictiveField(0)
-    setLevel(1)
+  const endGame = () => {
+    setIsTransitioning(true)
+    setTimeout(() => {
+      setGameState("results")
+      setIsTransitioning(false)
+    }, 400)
+  }
+
+  const backToIntro = () => {
+    setIsTransitioning(true)
+    setTimeout(() => {
+      setGameState("intro")
+      setScore(0)
+      setAnticipationAccuracy(0)
+      setPredictiveField(0)
+      setLevel(1)
+      setStreak(0)
+      setBestStreak(0)
+      setTotalAnticipations(0)
+      setIsTransitioning(false)
+    }, 400)
+  }
+
+  const playAgain = () => {
+    setIsTransitioning(true)
+    setTimeout(() => {
+      initAudio()
+      setGameState("playing")
+      setScore(0)
+      setAnticipationAccuracy(0)
+      setPredictiveField(0)
+      setLevel(1)
+      setStreak(0)
+      setBestStreak(0)
+      setTotalAnticipations(0)
+      gameStateRef.current.currentStreak = 0
+      gameStateRef.current.bestStreak = 0
+      gameStateRef.current.totalAnticipations = 0
+      setIsTransitioning(false)
+    }, 400)
+  }
+
+  const getPerformanceLabel = (accuracy: number): string => {
+    if (accuracy >= 90) return "Transcendent"
+    if (accuracy >= 75) return "Resonant"
+    if (accuracy >= 60) return "Attuned"
+    if (accuracy >= 40) return "Awakening"
+    return "Initiating"
+  }
+
+  const getPerformanceColor = (accuracy: number): string => {
+    if (accuracy >= 90) return "text-purple-400"
+    if (accuracy >= 75) return "text-primary"
+    if (accuracy >= 60) return "text-blue-400"
+    if (accuracy >= 40) return "text-cyan-300"
+    return "text-muted-foreground"
   }
 
   return (
     <div className="relative w-full h-screen overflow-hidden bg-background">
+      {isTransitioning && (
+        <div className="absolute inset-0 z-50 bg-background transition-opacity duration-400" />
+      )}
+
+      {feedbackEvent && (
+        <div
+          key={feedbackEvent.timestamp}
+          className={`absolute inset-0 z-30 pointer-events-none ${
+            feedbackEvent.type === "correct" ? "animate-feedback-correct" : "animate-feedback-early"
+          }`}
+        />
+      )}
+
       <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" onClick={handleAnticipation} />
 
-      <div className="absolute top-0 left-0 right-0 p-8 pointer-events-none">
+      <div className="absolute top-0 left-0 right-0 p-4 sm:p-8 pointer-events-none">
         <div className="max-w-7xl mx-auto flex items-start justify-between">
-          <div className="space-y-3">
-            <div className="font-mono text-xs text-primary/50 tracking-[0.2em] uppercase">
+          <div className="space-y-2 sm:space-y-3">
+            <div className="font-mono text-[10px] sm:text-xs text-primary/50 tracking-[0.2em] uppercase">
               Predictive Anticipatory Activity
             </div>
             <div
-              className="text-6xl font-bold text-primary tracking-tight glow-text"
+              className="text-4xl sm:text-6xl font-bold text-primary tracking-tight glow-text tabular-nums"
               style={{ fontFamily: "var(--font-display)" }}
             >
               {score.toLocaleString()}
@@ -731,18 +792,27 @@ export default function PAAGame() {
           </div>
 
           {gameState === "playing" && (
-            <div className="text-right space-y-3 backdrop-blur-sm bg-card/30 border border-border/50 rounded-xl p-4">
-              <div className="font-mono text-xs text-muted-foreground tracking-[0.15em] uppercase flex items-center gap-3 justify-end">
+            <div className="text-right space-y-2 sm:space-y-3 backdrop-blur-sm bg-card/30 border border-border/50 rounded-xl p-3 sm:p-4 animate-fade-in">
+              <div className="font-mono text-[10px] sm:text-xs text-muted-foreground tracking-[0.15em] uppercase flex items-center gap-2 sm:gap-3 justify-end flex-wrap">
                 <span className="flex items-center gap-1.5">
                   <Zap className="h-3 w-3 text-primary" />
                   Level {level}
                 </span>
-                <span className="text-border">•</span>
-                <span>{anticipationAccuracy.toFixed(1)}% Accuracy</span>
+                <span className="text-border hidden sm:inline">|</span>
+                <span>{anticipationAccuracy.toFixed(1)}% Sync</span>
+                {streak > 2 && (
+                  <>
+                    <span className="text-border hidden sm:inline">|</span>
+                    <span className="flex items-center gap-1 text-orange-400">
+                      <Flame className="h-3 w-3" />
+                      {streak}x
+                    </span>
+                  </>
+                )}
               </div>
-              <div className="flex items-center gap-3 justify-end">
-                <span className="text-xs text-muted-foreground font-mono tracking-wider">FIELD</span>
-                <div className="w-40 h-2.5 bg-secondary/50 rounded-full overflow-hidden border border-border/30">
+              <div className="flex items-center gap-2 sm:gap-3 justify-end">
+                <span className="text-[10px] sm:text-xs text-muted-foreground font-mono tracking-wider">FIELD</span>
+                <div className="w-28 sm:w-40 h-2 sm:h-2.5 bg-secondary/50 rounded-full overflow-hidden border border-border/30">
                   <div
                     className="h-full bg-gradient-to-r from-primary via-accent to-primary transition-all duration-500 ease-out relative"
                     style={{ width: `${predictiveField}%` }}
@@ -750,7 +820,7 @@ export default function PAAGame() {
                     <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/30 to-transparent animate-pulse" />
                   </div>
                 </div>
-                <span className="text-xs font-mono text-primary font-bold min-w-[3ch]">
+                <span className="text-[10px] sm:text-xs font-mono text-primary font-bold min-w-[3ch] tabular-nums">
                   {Math.round(predictiveField)}
                 </span>
               </div>
@@ -759,157 +829,230 @@ export default function PAAGame() {
         </div>
       </div>
 
+      {levelUpEvent && (
+        <div
+          key={levelUpEvent.timestamp}
+          className="absolute top-1/3 left-1/2 -translate-x-1/2 z-40 pointer-events-none animate-level-up"
+        >
+          <div className="text-center">
+            <div
+              className="text-3xl sm:text-4xl font-black text-primary tracking-tight"
+              style={{ fontFamily: "var(--font-display)" }}
+            >
+              LEVEL {levelUpEvent.level}
+            </div>
+            <div className="text-sm text-accent font-mono tracking-widest mt-1">RESONANCE DEEPENED</div>
+          </div>
+        </div>
+      )}
+
       {gameState === "intro" && (
         <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-b from-background via-background to-background/95 backdrop-blur-md">
           <div className="absolute inset-0 overflow-hidden pointer-events-none">
-            <div className="absolute top-1/4 left-1/4 animate-float-slow opacity-20 hover:opacity-40 transition-opacity duration-700">
-              <div
-                className="text-4xl font-light text-primary/60 tracking-wider"
-                style={{ fontFamily: "Georgia, serif" }}
-              >
+            <div className="absolute top-[18%] left-[20%] animate-float-slow opacity-20">
+              <div className="text-3xl font-light text-primary/60" style={{ fontFamily: "Georgia, serif" }}>
                 <div className="flex flex-col items-center gap-1">
-                  <div className="flex items-center gap-3">
-                    <span className="text-3xl">A</span>
-                    <span className="text-2xl -mt-2 -ml-2">w</span>
-                    <span className="text-3xl">=</span>
-                  </div>
-                  <div className="border-t-2 border-primary/40 w-32 my-1" />
-                  <div className="flex flex-col items-center text-2xl">
-                    <div className="mb-1">⟨φ|A|ψ⟩</div>
-                    <div className="border-t border-primary/40 w-24" />
-                    <div className="mt-1">⟨φ|ψ⟩</div>
-                  </div>
+                  <div className="text-xl tracking-wide">A<sub className="text-sm">w</sub> =</div>
+                  <div className="border-t border-primary/40 w-24 my-0.5" />
+                  <div className="text-lg">{"\u27E8\u03C6|A|\u03C8\u27E9"}</div>
+                  <div className="border-t border-primary/40 w-20" />
+                  <div className="text-lg">{"\u27E8\u03C6|\u03C8\u27E9"}</div>
                 </div>
               </div>
             </div>
 
-            <div className="absolute top-2/3 right-1/4 animate-float-medium opacity-15 hover:opacity-35 transition-opacity duration-700">
-              <div
-                className="text-3xl font-light text-accent/50 tracking-wider"
-                style={{ fontFamily: "Georgia, serif" }}
-              >
-                <div className="flex flex-col items-center gap-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-2xl">A</span>
-                    <span className="text-xl -mt-1.5 -ml-1.5">w</span>
-                    <span className="text-2xl">=</span>
-                  </div>
-                  <div className="border-t-2 border-accent/30 w-24 my-0.5" />
-                  <div className="flex flex-col items-center text-xl">
-                    <div className="mb-0.5">⟨φ|A|ψ⟩</div>
-                    <div className="border-t border-accent/30 w-20" />
-                    <div className="mt-0.5">⟨φ|ψ⟩</div>
-                  </div>
+            <div className="absolute top-[60%] right-[18%] animate-float-medium opacity-15">
+              <div className="text-2xl font-light text-accent/50" style={{ fontFamily: "Georgia, serif" }}>
+                <div className="flex flex-col items-center gap-0.5">
+                  <div className="tracking-wide">{"i\u210F \u2202|\u03C8\u27E9/\u2202t"}</div>
+                  <div className="text-xl mt-1">{"= H|\u03C8\u27E9"}</div>
                 </div>
               </div>
             </div>
 
-            <div className="absolute bottom-1/4 left-1/3 animate-float-fast opacity-10 hover:opacity-30 transition-opacity duration-700">
-              <div
-                className="text-5xl font-light text-primary/40 tracking-wider"
-                style={{ fontFamily: "Georgia, serif" }}
-              >
-                <div className="flex flex-col items-center gap-1.5">
-                  <div className="flex items-center gap-4">
-                    <span className="text-4xl">A</span>
-                    <span className="text-3xl -mt-2 -ml-3">w</span>
-                    <span className="text-4xl">=</span>
-                  </div>
-                  <div className="border-t-2 border-primary/30 w-40 my-1.5" />
-                  <div className="flex flex-col items-center text-3xl">
-                    <div className="mb-1">⟨φ|A|ψ⟩</div>
-                    <div className="border-t border-primary/30 w-32" />
-                    <div className="mt-1">⟨φ|ψ⟩</div>
-                  </div>
+            <div className="absolute bottom-[22%] left-[30%] animate-float-fast opacity-10">
+              <div className="text-4xl font-light text-primary/40" style={{ fontFamily: "Georgia, serif" }}>
+                <div className="flex flex-col items-center gap-1">
+                  <div className="text-2xl tracking-wider">{"\u0394E \u00B7 \u0394t \u2265 \u210F/2"}</div>
                 </div>
               </div>
             </div>
           </div>
-          <div className="text-center space-y-12 max-w-3xl px-8">
-            <div className="space-y-6">
+
+          <div className="text-center space-y-8 sm:space-y-12 max-w-2xl px-6 sm:px-8 relative z-10">
+            <div className="space-y-5 animate-fade-in">
               <div className="inline-block">
+                <div className="font-mono text-[10px] sm:text-xs text-muted-foreground tracking-[0.3em] uppercase mb-3 opacity-0 animate-fade-in stagger-1">
+                  Adaptive Resonance Simulator
+                </div>
                 <h1
-                  className="text-8xl font-black text-primary tracking-tighter glow-text mb-4"
+                  className="text-5xl sm:text-7xl lg:text-8xl font-black text-primary tracking-tighter glow-text mb-4 opacity-0 animate-fade-in stagger-2"
                   style={{ fontFamily: "var(--font-display)" }}
                 >
-                  ANTICIPATE
+                  PREDICTIVE
                 </h1>
-                <div className="h-1.5 w-full bg-gradient-to-r from-transparent via-primary to-transparent rounded-full" />
+                <div className="h-1 w-full bg-gradient-to-r from-transparent via-primary to-transparent rounded-full opacity-0 animate-fade-in stagger-3" />
               </div>
-              <p className="text-2xl text-muted-foreground font-mono tracking-wide">
+              <p className="text-lg sm:text-2xl text-muted-foreground font-mono tracking-wide opacity-0 animate-fade-in stagger-3">
                 Don&apos;t react. <span className="text-primary font-bold">Anticipate.</span>
               </p>
             </div>
 
-            <div className="space-y-6 text-left bg-gradient-to-br from-card/60 to-card/30 border border-border/50 rounded-2xl p-8 backdrop-blur-sm shadow-2xl">
-              <div className="space-y-4 text-base leading-relaxed">
-                <p className="text-foreground/90">
-                  Synchronize with events <span className="text-primary font-semibold">before they occur</span>. Press{" "}
-                  <kbd className="px-3 py-1.5 bg-secondary text-secondary-foreground rounded-lg text-sm font-mono border border-border shadow-sm">
-                    SPACE
-                  </kbd>{" "}
-                  or{" "}
-                  <kbd className="px-3 py-1.5 bg-secondary text-secondary-foreground rounded-lg text-sm font-mono border border-border shadow-sm">
-                    CLICK
-                  </kbd>{" "}
-                  to anticipate the next pulse.
-                </p>
-                <p className="text-foreground/90">
-                  Watch for <span className="text-accent font-semibold">subtle visual hints</span>—ripples, waves, and
-                  geometric distortions that foreshadow upcoming events. The closer your timing, the more harmonious the
-                  soundscape becomes.
-                </p>
-                <p className="text-foreground/90">
-                  Your <span className="text-primary font-semibold">predictive field</span> grows with each correct
-                  anticipation. Reach a state of flow where you co-create the pattern.
-                </p>
+            <div className="space-y-5 text-left bg-gradient-to-br from-card/60 to-card/30 border border-border/50 rounded-2xl p-5 sm:p-8 backdrop-blur-sm shadow-2xl opacity-0 animate-fade-in stagger-4">
+              <div className="space-y-4 text-sm sm:text-base leading-relaxed">
+                <div className="flex items-start gap-3">
+                  <Target className="h-4 w-4 sm:h-5 sm:w-5 text-primary mt-0.5 shrink-0" />
+                  <p className="text-foreground/90">
+                    Synchronize with events <span className="text-primary font-semibold">before they occur</span>. Press{" "}
+                    <kbd className="px-2 py-1 bg-secondary text-secondary-foreground rounded-md text-xs font-mono border border-border">
+                      SPACE
+                    </kbd>{" "}
+                    or tap to anticipate.
+                  </p>
+                </div>
+                <div className="flex items-start gap-3">
+                  <TrendingUp className="h-4 w-4 sm:h-5 sm:w-5 text-accent mt-0.5 shrink-0" />
+                  <p className="text-foreground/90">
+                    Watch for <span className="text-accent font-semibold">visual hints</span> &mdash; ripples and geometric
+                    distortions foreshadow events. Closer timing yields richer harmony.
+                  </p>
+                </div>
+                <div className="flex items-start gap-3">
+                  <Zap className="h-4 w-4 sm:h-5 sm:w-5 text-primary mt-0.5 shrink-0" />
+                  <p className="text-foreground/90">
+                    Your <span className="text-primary font-semibold">predictive field</span> grows with each correct
+                    anticipation. Build streaks to enter a flow state.
+                  </p>
+                </div>
               </div>
             </div>
 
-            <Button
-              size="lg"
-              onClick={startGame}
-              className="pointer-events-auto text-lg px-10 py-7 bg-gradient-to-r from-primary to-accent hover:from-primary/90 hover:to-accent/90 text-primary-foreground font-bold tracking-wide shadow-lg hover:shadow-primary/50 transition-all duration-300 hover:scale-105 rounded-xl"
-            >
-              <Play className="mr-2 h-6 w-6" />
-              Begin Synchronization
-            </Button>
+            <div className="opacity-0 animate-fade-in stagger-5">
+              <Button
+                size="lg"
+                onClick={startGame}
+                className="pointer-events-auto text-base sm:text-lg px-8 sm:px-10 py-6 sm:py-7 bg-gradient-to-r from-primary to-accent hover:from-primary/90 hover:to-accent/90 text-primary-foreground font-bold tracking-wide shadow-lg hover:shadow-primary/50 transition-all duration-300 hover:scale-105 rounded-xl"
+              >
+                <Play className="mr-2 h-5 w-5 sm:h-6 sm:w-6" />
+                Begin Synchronization
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {gameState === "results" && (
+        <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-b from-background/98 via-background/95 to-background/98 backdrop-blur-lg z-20">
+          <div className="text-center max-w-lg px-6 sm:px-8 space-y-8 sm:space-y-10">
+            <div className="space-y-3 animate-fade-in">
+              <div className="font-mono text-[10px] sm:text-xs text-muted-foreground tracking-[0.3em] uppercase">
+                Session Complete
+              </div>
+              <h2
+                className="text-4xl sm:text-5xl font-black text-primary tracking-tight glow-text"
+                style={{ fontFamily: "var(--font-display)" }}
+              >
+                {score.toLocaleString()}
+              </h2>
+              <div className={`text-lg sm:text-xl font-mono tracking-wider ${getPerformanceColor(anticipationAccuracy)}`}>
+                {getPerformanceLabel(anticipationAccuracy)}
+              </div>
+              <div className="h-0.5 w-32 mx-auto bg-gradient-to-r from-transparent via-primary/50 to-transparent rounded-full" />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 opacity-0 animate-fade-in stagger-2">
+              <div className="bg-card/40 border border-border/40 rounded-xl p-3 sm:p-4 backdrop-blur-sm">
+                <div className="flex items-center justify-center gap-1.5 mb-1">
+                  <Target className="h-3.5 w-3.5 text-primary" />
+                  <span className="text-[10px] sm:text-xs font-mono text-muted-foreground tracking-wider uppercase">Accuracy</span>
+                </div>
+                <div className="text-xl sm:text-2xl font-bold text-foreground tabular-nums">{anticipationAccuracy.toFixed(1)}%</div>
+              </div>
+              <div className="bg-card/40 border border-border/40 rounded-xl p-3 sm:p-4 backdrop-blur-sm">
+                <div className="flex items-center justify-center gap-1.5 mb-1">
+                  <Zap className="h-3.5 w-3.5 text-primary" />
+                  <span className="text-[10px] sm:text-xs font-mono text-muted-foreground tracking-wider uppercase">Level</span>
+                </div>
+                <div className="text-xl sm:text-2xl font-bold text-foreground tabular-nums">{level}</div>
+              </div>
+              <div className="bg-card/40 border border-border/40 rounded-xl p-3 sm:p-4 backdrop-blur-sm">
+                <div className="flex items-center justify-center gap-1.5 mb-1">
+                  <Flame className="h-3.5 w-3.5 text-orange-400" />
+                  <span className="text-[10px] sm:text-xs font-mono text-muted-foreground tracking-wider uppercase">Best Streak</span>
+                </div>
+                <div className="text-xl sm:text-2xl font-bold text-foreground tabular-nums">{bestStreak}</div>
+              </div>
+              <div className="bg-card/40 border border-border/40 rounded-xl p-3 sm:p-4 backdrop-blur-sm">
+                <div className="flex items-center justify-center gap-1.5 mb-1">
+                  <Award className="h-3.5 w-3.5 text-accent" />
+                  <span className="text-[10px] sm:text-xs font-mono text-muted-foreground tracking-wider uppercase">Anticipations</span>
+                </div>
+                <div className="text-xl sm:text-2xl font-bold text-foreground tabular-nums">{totalAnticipations}</div>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 opacity-0 animate-fade-in stagger-3">
+              <Button
+                size="lg"
+                onClick={playAgain}
+                className="pointer-events-auto w-full sm:w-auto px-8 py-6 bg-gradient-to-r from-primary to-accent hover:from-primary/90 hover:to-accent/90 text-primary-foreground font-bold tracking-wide shadow-lg hover:shadow-primary/50 transition-all duration-300 hover:scale-105 rounded-xl"
+              >
+                <RotateCcw className="mr-2 h-5 w-5" />
+                Play Again
+              </Button>
+              <Button
+                variant="outline"
+                size="lg"
+                onClick={backToIntro}
+                className="pointer-events-auto w-full sm:w-auto px-8 py-6 bg-card/50 backdrop-blur-md border-border/50 hover:bg-card hover:border-primary/50 transition-all duration-300 rounded-xl"
+              >
+                <ArrowRight className="mr-2 h-5 w-5" />
+                Main Menu
+              </Button>
+            </div>
           </div>
         </div>
       )}
 
       {gameState === "playing" && (
-        <div className="absolute bottom-8 right-8">
+        <div className="absolute bottom-4 sm:bottom-8 right-4 sm:right-8">
           <Button
             variant="outline"
             size="icon"
-            onClick={resetGame}
-            className="pointer-events-auto h-12 w-12 bg-card/50 backdrop-blur-md border-border/50 hover:bg-card hover:border-primary/50 transition-all duration-300 hover:scale-110 rounded-xl shadow-lg"
+            onClick={endGame}
+            className="pointer-events-auto h-10 w-10 sm:h-12 sm:w-12 bg-card/50 backdrop-blur-md border-border/50 hover:bg-card hover:border-primary/50 transition-all duration-300 hover:scale-110 rounded-xl shadow-lg"
+            title="End Session"
           >
-            <RotateCcw className="h-5 w-5" />
+            <RotateCcw className="h-4 w-4 sm:h-5 sm:w-5" />
           </Button>
         </div>
       )}
 
       {gameState === "playing" && (
-        <div className="absolute bottom-8 left-8 pointer-events-none">
-          <div className="text-sm text-muted-foreground font-mono tracking-wider bg-card/30 backdrop-blur-sm border border-border/30 rounded-lg px-4 py-2">
-            <kbd className="text-primary font-bold">SPACE</kbd> / <kbd className="text-primary font-bold">CLICK</kbd> to
+        <div
+          className={`absolute bottom-4 sm:bottom-8 left-4 sm:left-8 pointer-events-none transition-opacity duration-1000 ${
+            showHint ? "opacity-100" : "opacity-0"
+          }`}
+        >
+          <div className="text-xs sm:text-sm text-muted-foreground font-mono tracking-wider bg-card/30 backdrop-blur-sm border border-border/30 rounded-lg px-3 py-1.5 sm:px-4 sm:py-2">
+            <kbd className="text-primary font-bold">SPACE</kbd> / <kbd className="text-primary font-bold">TAP</kbd> to
             anticipate
           </div>
         </div>
       )}
 
-      <div className="absolute bottom-8 left-1/2 -translate-x-1/2 pointer-events-auto">
-        <a
-          href="https://vers3dynamics.com"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-xs text-muted-foreground/60 hover:text-primary font-mono tracking-wider transition-colors duration-300 bg-card/20 backdrop-blur-sm border border-border/20 hover:border-primary/30 rounded-lg px-4 py-2 hover:bg-card/40"
-        >
-          Created by <span className="text-primary font-semibold">Vers3Dynamics</span>
-        </a>
-      </div>
+      {gameState !== "playing" && (
+        <div className="absolute bottom-4 sm:bottom-8 left-1/2 -translate-x-1/2 pointer-events-auto z-30">
+          <a
+            href="https://vers3dynamics.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[10px] sm:text-xs text-muted-foreground/60 hover:text-primary font-mono tracking-wider transition-colors duration-300 bg-card/20 backdrop-blur-sm border border-border/20 hover:border-primary/30 rounded-lg px-3 py-1.5 sm:px-4 sm:py-2 hover:bg-card/40"
+          >
+            Created by <span className="text-primary font-semibold">Vers3Dynamics</span>
+          </a>
+        </div>
+      )}
     </div>
   )
 }

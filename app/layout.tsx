@@ -4,16 +4,25 @@ import { Geist, Geist_Mono, Orbitron } from "next/font/google"
 import { Analytics } from "@vercel/analytics/next"
 import "./globals.css"
 
-const _geist = Geist({ subsets: ["latin"] })
-const _geistMono = Geist_Mono({ subsets: ["latin"] })
-const _orbitron = Orbitron({ subsets: ["latin"], weight: ["400", "700", "900"] })
+const geist = Geist({ subsets: ["latin"], variable: "--font-geist" })
+const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" })
+const orbitron = Orbitron({ subsets: ["latin"], weight: ["400", "700", "900"], variable: "--font-orbitron" })
 
 export const metadata: Metadata = {
-  title: "PAA - Predictive Anticipatory Activity",
-  description: "Don't react. Anticipate.",
-  generator: "v0.app",
+  title: "PREDICTIVE - Adaptive Resonance Simulator",
+  description: "Don't react. Anticipate. An adaptive resonance simulator exploring predictive anticipatory activity.",
   icons: {
     icon: "/favicon.ico",
+  },
+  openGraph: {
+    title: "PREDICTIVE - Adaptive Resonance Simulator",
+    description: "Don't react. Anticipate. An adaptive resonance simulator exploring predictive anticipatory activity.",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "PREDICTIVE - Adaptive Resonance Simulator",
+    description: "Don't react. Anticipate.",
   },
 }
 
@@ -24,7 +33,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={`font-sans antialiased`}>
+      <body className={`${geist.variable} ${geistMono.variable} ${orbitron.variable} font-sans antialiased`}>
         {children}
         <Analytics />
       </body>
